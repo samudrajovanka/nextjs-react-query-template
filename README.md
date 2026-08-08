@@ -69,7 +69,8 @@ src/
     │   │   └── query/             # QueryHandling wrapper
     │   └── organisms/             # Complex UI sections
     ├── config/                    # App configuration
-    ├── lib/helpers/
+    ├── constants/                 # Application-wide constants (e.g., regex, enums, options)
+    ├── utils/helpers/
     │   ├── apiClient/             # HTTP client with auth strategies
     │   ├── field.ts               # React Form utilities
     │   ├── metadata.tsx            # SEO metadata generator
@@ -85,12 +86,12 @@ src/
 Class-based HTTP client with pluggable auth strategies:
 
 ```typescript
-import ApiClient from '@/shared/lib/helpers/apiClient';
+import ApiClient from '@/shared/utils/helpers/apiClient';
 import ApiAuthProvider, {
   BearerAuthStrategy,
   BasicAuthStrategy,
   ApiKeyAuthStrategy
-} from '@/shared/lib/helpers/apiClient/ApiAuthProvider';
+} from '@/shared/utils/helpers/apiClient/ApiAuthProvider';
 
 const authProvider = new ApiAuthProvider({
   bearer: new BearerAuthStrategy(() => getAccessToken())
@@ -183,10 +184,10 @@ If you add shadcn/ui, configure `components.json` so generated components land i
   },
   "aliases": {
     "components": "@/shared/components/atoms",
-    "utils": "@/shared/lib/helpers/utils",
+    "utils": "@/shared/utils/helpers/utils",
     "ui": "@/shared/components/atoms",
-    "lib": "@/shared/lib",
-    "hooks": "@/shared/lib/hooks"
+    "lib": "@/shared/utils",
+    "hooks": "@/shared/utils/hooks"
   }
 }
 ```

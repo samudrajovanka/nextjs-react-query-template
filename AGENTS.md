@@ -43,7 +43,8 @@ src/
     ├── assets/             # Fonts, global CSS
     ├── components/         # Atomic design: atoms → molecules → organisms
     ├── config/             # App configuration constants
-    ├── lib/helpers/        # Utilities (apiClient, field, metadata, queryClient)
+    ├── constants/          # Application-wide constants (e.g., regex, enums, options)
+    ├── utils/helpers/      # Utilities (apiClient, field, metadata, queryClient)
     ├── providers/          # App-level providers (QueryClient, Theme, etc.)
     └── types/              # Shared TypeScript types
 ```
@@ -58,7 +59,7 @@ src/
 
 ```typescript
 // features/<name>/api/index.ts
-import ApiClient from '@/shared/lib/helpers/apiClient';
+import ApiClient from '@/shared/utils/helpers/apiClient';
 
 const api = new ApiClient({ baseUrl: '/api' });
 
@@ -198,10 +199,10 @@ This project uses **Tailwind v4** (CSS-first, no config file). Set `tailwind.con
   },
   "aliases": {
     "components": "@/shared/components/atoms",
-    "utils": "@/shared/lib/helpers/utils",
+    "utils": "@/shared/utils/helpers/utils",
     "ui": "@/shared/components/atoms",
-    "lib": "@/shared/lib",
-    "hooks": "@/shared/lib/hooks"
+    "lib": "@/shared/utils",
+    "hooks": "@/shared/utils/hooks"
   }
 }
 ```
@@ -226,13 +227,13 @@ bunx shadcn@latest add button
 
 ## ApiClient
 
-Class-based HTTP client with pluggable auth. See `shared/lib/helpers/apiClient/`.
+Class-based HTTP client with pluggable auth. See `shared/utils/helpers/apiClient/`.
 
 ```typescript
-import ApiClient from '@/shared/lib/helpers/apiClient';
+import ApiClient from '@/shared/utils/helpers/apiClient';
 import ApiAuthProvider, {
   BearerAuthStrategy
-} from '@/shared/lib/helpers/apiClient/ApiAuthProvider';
+} from '@/shared/utils/helpers/apiClient/ApiAuthProvider';
 
 const authProvider = new ApiAuthProvider({
   bearer: new BearerAuthStrategy(() => getAccessToken())
