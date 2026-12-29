@@ -1,10 +1,15 @@
 import type { PaginationMeta } from './pagination';
 
+export type ValidationIssue = {
+  path: string;
+  message: string;
+};
+
 export type ErrorGeneralResponse = {
   success: false;
   message: string;
   type: string;
-  validations?: Record<string, unknown>;
+  validations?: ValidationIssue[] | Record<string, string>;
 };
 
 export type SuccessGeneralResponse = {

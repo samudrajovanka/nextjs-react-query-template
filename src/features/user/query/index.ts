@@ -1,12 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 
-import { getUsers } from '@/features/user/api';
+import { getUsers } from '../api';
 
 export const getUsersKey = () => ['users'];
 
-export const useUsers = () => {
-  return useQuery({
-    queryKey: getUsersKey(),
-    queryFn: getUsers
-  });
-};
+export const usersQueryOptions = () => queryOptions({ queryKey: getUsersKey(), queryFn: getUsers });
+
+export const useUsers = () => useQuery(usersQueryOptions());

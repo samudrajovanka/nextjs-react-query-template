@@ -1,40 +1,50 @@
+import { FetchError } from '@/shared/utils/helpers/apiClient';
+import { getErrorMessage } from '@/shared/utils/helpers/apiError';
+
 import type { QueryHandlingProps } from './types';
 
-const QueryHandling = <T,>({ queryResult, render, bypassForbidden = true, ...props }: QueryHandlingProps<T>) => {
-  const { data, isLoading, isPending, isError, isSuccess, error } = queryResult;
+const QueryHandling = <T,>({
+  queryResult,
+  render,
+  bypassForbidden = true,
+  keepDataOnError = true,
+  ...props
+}: QueryHandlingProps<T>) => {
+  const { data, error, isPending, isFetching, isError } = queryResult;
 
-  if (isLoading || isPending) {
-    return props.renderLoading !== undefined ? props.renderLoading : <p>Loading...</p>;
-  }
-
-  if (isError) {
-    const status = (error as { status?: number })?.status;
-    const message = (error as { data?: { message?: string } })?.data?.message;
-
-    if (status === 404) {
-      return props.renderNotFound ? props.renderNotFound : <p>Data not found</p>;
-    }
-
-    if (status === 403 && !bypassForbidden) {
-      return props.renderForbidden ? props.renderForbidden : <p>Access forbidden</p>;
-    }
-
-    return props.renderError ? (
-      props.renderError
-    ) : (
-      <p className="text-destructive">{message ?? 'Something went wrong'}</p>
-    );
-  }
-
-  if (isSuccess && data) {
-    if (props.checkEmpty?.(data) && props.renderEmpty) {
+  if (data !== undefined && (!isError || keepDataOnError)) {
+    if (props.checkEmpty?.(data) && props.renderEmpty !== undefined) {
       return props.renderEmpty;
     }
 
     return render(data);
   }
 
-  return 'Something when wrong';
+  if (isError) {
+    const status = error instanceof FetchError ? error.status : undefined;
+
+    if (status === 404) {
+      return props.renderNotFound ?? <p>Data not found</p>;
+    }
+
+    if (status === 403 && !bypassForbidden) {
+      return props.renderForbidden ?? <p>Access forbidden</p>;
+    }
+
+    if (typeof props.renderError === 'function') {
+      return props.renderError(error, () => {
+        queryResult.refetch();
+      });
+    }
+
+    return props.renderError ?? <p className="text-destructive">{getErrorMessage(error)}</p>;
+  }
+
+  if (isPending && !isFetching) {
+    return props.renderIdle ?? null;
+  }
+
+  return props.renderLoading !== undefined ? props.renderLoading : <p>Loading...</p>;
 };
 
 export default QueryHandling;

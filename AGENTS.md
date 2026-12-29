@@ -22,11 +22,60 @@ bun biome:format   # Format only
 
 Never bypass the pre-commit hook (`--no-verify`). If Biome flags something, fix it.
 
+## Tests
+
+Run unit tests with `bun test` (the Bun test runner, `bun:test`).
+
+- Put tests in a `__tests__` folder next to the code they cover, named after the file: `shared/utils/helpers/__tests__/apiError.test.ts` tests `shared/utils/helpers/apiError.ts`.
+- Unit-test pure logic: helpers, reducers, validation rules, formatting, URL building, and form mapping.
+- Do not render components or call a real API in unit tests. Stub `fetch` with `spyOn`. Pass `now` or use `setSystemTime` instead of depending on the real clock.
+- `test/setup.ts` is preloaded by `bunfig.toml` and stubs modules that only work inside Next.js, such as `next/font/google`. Add a stub there when a new import breaks tests outside Next.js.
+
 ## TypeScript
 
 - Strict mode enabled (`tsconfig.json`).
 - Never use `as any`, `@ts-ignore`, or `@ts-expect-error`.
 - Type imports use `import type` for type-only imports.
+
+## Comments
+
+Do not write comments in code. Clear names and small functions explain the code; put reasons in docs or the commit message instead. The only exception is tooling directives such as `biome-ignore`, with its reason.
+
+## Clean Code and SOLID
+
+### Clean code
+
+- Name things by what they mean to the product, not how they work. Avoid names like `handle2`, `utils2`, or `temp`.
+- Keep functions and components small, with one job each. Split a file that grows past about 200 lines, or a component that owns layout, copy, state, and side effects together.
+- Do not repeat a rule, URL, or flow. Reuse the existing helper, or add one where the second copy would appear.
+- Never hard-code values that config already holds. Site and API URLs come from `shared/config/app.ts`.
+- Return early instead of nesting `if` blocks. Prefer pure functions for logic so they are easy to test.
+- Keep side effects at the edges. Toasts, navigation, and storage belong in hooks or components; pure helpers return values.
+- Leave no dead code, unused exports, `console.log`, or TODOs.
+- Do not use non-null assertions or casts that hide a real type mismatch. Narrow with type guards instead.
+
+### SOLID in React and TypeScript
+
+- **Single responsibility.** One reason to change per module. Add a new flow as its own hook.
+- **Open/closed.** Extend through registries and `cva` variants, not new `switch (type)` branches across files.
+- **Liskov substitution.** Every entry in a registry or variant set honors the same contract. Example: every auth strategy returns `Headers`.
+- **Interface segregation.** Components receive only the props they use.
+- **Dependency inversion.** Shared code never knows about a feature. Example: a feature passes its token to `shared/` through `registerSessionTokenGetter`. A feature uses only the barrel of another feature.
+
+### State
+
+Server state lives in React Query. Short-lived UI state stays in `useState` in the component that owns it.
+
+## Before You Finish
+
+```bash
+bun biome:check
+bun typecheck
+bun run test
+bun run build
+```
+
+Use `bun run build`, not `bun build`: the latter runs Bun's own bundler. Update this file when you add a convention.
 
 ## Project Structure
 
@@ -38,12 +87,16 @@ src/
 │   ├── components/         # Feature-specific components
 │   ├── api/                # Data fetching (uses ApiClient)
 │   ├── query/              # React Query hooks + keys
-│   └── index.ts            # Barrel export (public API)
+│   ├── index.ts            # Barrel export (public API)
+│   └── server.ts           # Optional server-only exports
 └── shared/                 # Cross-cutting code
     ├── assets/             # Fonts, global CSS
     ├── components/         # Atomic design: atoms → molecules → organisms
     ├── config/             # App configuration constants
-    ├── lib/helpers/        # Utilities (apiClient, field, metadata, queryClient)
+    ├── constants/          # Application-wide constants (e.g., regex, enums, options)
+    ├── utils/              # cn, metadata
+    │   ├── helpers/        # apiClient, apiError, field, queryClient, userStorage
+    │   └── hooks/          # useDebouncedValue, useMediaQuery
     ├── providers/          # App-level providers (QueryClient, Theme, etc.)
     └── types/              # Shared TypeScript types
 ```
@@ -52,13 +105,14 @@ src/
 
 - Each feature is a self-contained module under `features/<name>/`.
 - Feature barrel (`index.ts`) exports only the public API — no internal leaks.
+- Put server-only exports (code that uses `next/cache`, `node:*`, or secrets) in `server.ts`, never in `index.ts`. Import it only from server code, so client bundles do not pull it in.
 - Route pages live in `features/<name>/page/` and are imported by `app/` routes.
 - Feature components stay **flat** (no atomic nesting). Atomic design is for `shared/components/` only.
 - Feature API layer creates its own `ApiClient` instance or uses the shared default:
 
 ```typescript
 // features/<name>/api/index.ts
-import ApiClient from '@/shared/lib/helpers/apiClient';
+import ApiClient from '@/shared/utils/helpers/apiClient';
 
 const api = new ApiClient({ baseUrl: '/api' });
 
@@ -95,13 +149,13 @@ export default {
 ```css
 @import "tailwindcss";
 
-@theme {
-  --font-inter: var(--font-inter-variable), sans-serif;
+@theme inline {
+  --font-sans: var(--font-inter-variable), sans-serif;
   /* add custom tokens here */
 }
 ```
 
-Add custom design tokens (colors, breakpoints, fonts) inside `@theme`. No `tailwind.config.ts` needed. Automatic content detection — no `content` array to maintain.
+Add custom design tokens (colors, breakpoints, fonts) inside `@theme`. Semantic colors (`--primary`, `--muted`, …) are defined in `:root` and `.dark`, then exposed through `@theme inline`. No `tailwind.config.ts` needed. Automatic content detection — no `content` array to maintain.
 
 ### Custom CSS — Folder Structure
 
@@ -126,8 +180,8 @@ shared/assets/styles/
 /* globals.css */
 @import "tailwindcss";
 
-@theme {
-  --font-inter: var(--font-inter-variable), sans-serif;
+@theme inline {
+  --font-sans: var(--font-inter-variable), sans-serif;
 }
 
 /* components — @layer components, always included */
@@ -172,48 +226,56 @@ shared/assets/styles/
 
 ## shadcn/ui
 
-When adding shadcn/ui to this project, configure `components.json` so generated components land in the correct atomic-design layer under `shared/components/`.
-
-### Installation
-
-```bash
-bunx shadcn@latest init
-```
-
-### components.json — path configuration
-
-This project uses **Tailwind v4** (CSS-first, no config file). Set `tailwind.config` to `""` in `components.json`:
+shadcn/ui is configured, but no component is installed yet. Add components when a project needs them. The setup uses the `base-nova` style (Base UI primitives), neutral tokens, and Lucide icons. Generated components go into `shared/components/atoms/`. Do not run `init` again.
 
 ```json
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "default",
+  "style": "base-nova",
   "rsc": true,
   "tsx": true,
   "tailwind": {
     "config": "",
     "css": "src/shared/assets/styles/globals.css",
-    "baseColor": "slate",
-    "cssVariables": true
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
   },
+  "iconLibrary": "lucide",
+  "rtl": false,
   "aliases": {
-    "components": "@/shared/components/atoms",
-    "utils": "@/shared/lib/helpers/utils",
+    "components": "@/shared/components",
+    "utils": "@/shared/utils/cn",
     "ui": "@/shared/components/atoms",
-    "lib": "@/shared/lib",
-    "hooks": "@/shared/lib/hooks"
-  }
+    "lib": "@/shared/utils",
+    "hooks": "@/shared/utils/hooks"
+  },
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "registries": {}
 }
 ```
 
-> **Key rule:** shadcn components are atomic UI primitives — they always go into `shared/components/atoms/`. Never point the alias at `molecules/` or `organisms/`.
-
 ### Adding a component
 
+Before the first component, install the base dependencies. The generator does not add them:
+
 ```bash
-bunx shadcn@latest add button
-# → generated at src/shared/components/atoms/button.tsx
+bun add @base-ui/react class-variance-authority lucide-react
 ```
+
+```bash
+bunx --bun shadcn@latest add <component>
+```
+
+After each `add`:
+
+1. Replace `from "cn"` with `from '@/shared/utils/cn'`. The generator does not apply the alias to this import.
+2. Run `bun biome:check`.
+3. Fix the remaining lint errors by hand. The generated `field.tsx` and `label.tsx` have some.
+4. `sonner.tsx` uses `next-themes`. Mount a `ThemeProvider`, or set a fixed `theme` and remove that dependency. Then mount `Toaster` in `shared/providers`.
+
+Dark tokens exist under `.dark`, but there is no theme switcher.
 
 ### Placement rules
 
@@ -226,13 +288,13 @@ bunx shadcn@latest add button
 
 ## ApiClient
 
-Class-based HTTP client with pluggable auth. See `shared/lib/helpers/apiClient/`.
+Class-based HTTP client with pluggable auth. See `shared/utils/helpers/apiClient/`.
 
 ```typescript
-import ApiClient from '@/shared/lib/helpers/apiClient';
+import ApiClient from '@/shared/utils/helpers/apiClient';
 import ApiAuthProvider, {
   BearerAuthStrategy
-} from '@/shared/lib/helpers/apiClient/ApiAuthProvider';
+} from '@/shared/utils/helpers/apiClient/ApiAuthProvider';
 
 const authProvider = new ApiAuthProvider({
   bearer: new BearerAuthStrategy(() => getAccessToken())
@@ -253,7 +315,12 @@ await api.delete('/users/1');
 
 - `get/post/put/patch/delete` accept `Omit<RequestOptions, 'method' | 'body'>` for `params`, `authType`, `headers`.
 - Auth strategies: `bearer`, `basic`, `apiKey`. Per-request override via `authType` option.
+- Relative base URLs such as `/api` resolve against the page origin in the browser and `app.siteUrl` on the server.
+- `FormData`, `URLSearchParams`, `Blob`, and `ArrayBuffer` bodies are sent as they are. Other bodies become JSON.
 - Default instance: `apiClient`. Feature-specific instances in `features/<name>/api/`.
+- Main API instance: `mainApiClient`, with base URL `NEXT_PUBLIC_API_URL` and a bearer token from `registerSessionTokenGetter`. Public endpoints pass `authType: 'none'`.
+- Register the token getter in the browser only. On the server, the module variable is shared by all requests and would leak one user's token to another.
+- Show API errors with `getErrorMessage` and `getValidationMessages` from `shared/utils/helpers/apiError.ts`. `validations` may be a list of `{ path, message }` or an object keyed by path.
 
 ## QueryHandling Component
 
@@ -275,14 +342,16 @@ import { QueryHandling } from '@/shared/components/molecules/query';
 **Props:**
 | Prop | Type | Default |
 |---|---|---|
-| `queryResult` | `UseQueryResult<T>` | required |
+| `queryResult` | `useQuery` or `useInfiniteQuery` result (`QueryState<T>`) | required |
 | `render` | `(data: T) => ReactNode` | required |
 | `renderLoading` | `ReactNode` | `<p>Loading...</p>` |
-| `renderError` | `ReactNode` | `<p>error message</p>` |
+| `renderError` | `ReactNode` or `(error, retry) => ReactNode` | `<p>error message</p>` |
 | `renderEmpty` | `ReactNode` | — |
 | `renderNotFound` | `ReactNode` | `<p>Data not found</p>` |
 | `renderForbidden` | `ReactNode` | `<p>Access forbidden</p>` |
-| `bypassForbidden` | `boolean` | `true` |
+| `renderIdle` | `ReactNode`, shown while a disabled query waits | `null` |
+| `bypassForbidden` | `boolean`, treat 403 as a normal error | `true` |
+| `keepDataOnError` | `boolean`, keep loaded data when a refetch fails | `true` |
 | `checkEmpty` | `(data: T) => boolean` | — |
 
 **When to use:** Single query with standard UI states. Quick to wire up, consistent error handling.
@@ -315,10 +384,11 @@ const Page = () => {
 ## Data Flow
 
 ```
-Server Component → prefetchQuery → HydrationBoundary → Client Component → useQuery
+Server Component → queryClient.query → HydrationBoundary → Client Component → useQuery
 ```
 
-- Server components prefetch via `getQueryClient().prefetchQuery()`.
+- Define each query once with `queryOptions` in `features/<name>/query/`. The hook and the prefetch share it.
+- Server components prefetch via `getQueryClient().query(usersQueryOptions()).catch(noop)`, with `noop` from `@tanstack/react-query`. A failed prefetch then falls back to a client fetch. Do not use `prefetchQuery`, `fetchQuery`, or `ensureQueryData`: they are deprecated.
 - `HydrationBoundary` serializes cache from server to client.
 - Client components call `useQuery()` — receives cached data, no duplicate requests.
 - API layer (`features/<name>/api/`) uses `ApiClient` — never import `@tanstack/react-query` here.
@@ -348,6 +418,7 @@ Server Component → prefetchQuery → HydrationBoundary → Client Component �
 | Components | PascalCase, default export | `export default HomePage` |
 | Hooks | `use` prefix | `useUsers`, `useAuth` |
 | Query keys | `get<Name>Key` | `getUsersKey` |
+| Query options | `<name>QueryOptions` | `usersQueryOptions` |
 | API functions | `get<Name>`, `create<Name>`, etc. | `getUsers`, `createUser` |
 
 ## Git Workflow
@@ -381,5 +452,7 @@ mkdir -p src/features/<name>/{page,components,api,query}
 
 # 7. Run checks
 bun biome:check
+bun typecheck
+bun run test
 bun run build
 ```

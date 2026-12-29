@@ -1,4 +1,4 @@
-import placeholderApiClient from '@/shared/lib/helpers/apiClient/placeholderApiClient';
+import placeholderApiClient from '@/shared/utils/helpers/apiClient/placeholderApiClient';
 import type { User } from './types';
 
 export const getUsers = async () => {

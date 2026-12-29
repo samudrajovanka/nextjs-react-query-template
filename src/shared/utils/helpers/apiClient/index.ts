@@ -1,6 +1,10 @@
+import app from '@/shared/config/app';
 import type { ErrorGeneralResponse } from '@/shared/types/response';
 import type ApiAuthProvider from './ApiAuthProvider';
 import type { ApiAuthType } from './ApiAuthProvider';
+import { parseBody, serializeBody, setsOwnContentType } from './body';
+
+const getOrigin = () => (typeof window === 'undefined' ? app.siteUrl : window.location.origin);
 
 type ApiClientConfig = Pick<RequestInit, 'headers'>;
 
@@ -54,7 +58,7 @@ export default class ApiClient {
 
   private buildUrl(path: string, baseUrl?: string, params?: RequestOptions['params']) {
     const finalPath = baseUrl ? `${baseUrl}${path}` : path;
-    const url = new URL(finalPath);
+    const url = new URL(finalPath, getOrigin());
 
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
@@ -67,7 +71,7 @@ export default class ApiClient {
     return url.toString();
   }
 
-  private async getHeaders(headers?: HeadersInit, options?: MergeHeadersOptions): Promise<HeadersInit> {
+  private async getHeaders(headers?: HeadersInit, options?: MergeHeadersOptions): Promise<Headers> {
     const mergedHeaders = new Headers(this.config.headers);
 
     const authType = options?.authType ?? this.defaultAuthType;
@@ -93,23 +97,20 @@ export default class ApiClient {
     path: string,
     options?: RequestOptions
   ) {
-    const { params, headers, body, ...rest } = options || {};
+    const { params, headers, body, authType, ...rest } = options || {};
+    const requestHeaders = await this.getHeaders(headers, { authType });
+
+    if (setsOwnContentType(body) && !new Headers(headers).has('Content-Type')) {
+      requestHeaders.delete('Content-Type');
+    }
 
     const response = await fetch(this.buildUrl(path, this.baseUrl, params), {
       ...rest,
-      headers: await this.getHeaders(headers, { authType: options?.authType }),
-      body: body && typeof body !== 'string' ? JSON.stringify(body) : body
+      headers: requestHeaders,
+      body: serializeBody(body)
     });
 
-    let data: unknown = null;
-
-    const contentType = response.headers.get('content-type');
-
-    if (contentType?.includes('application/json')) {
-      data = await response.json();
-    } else {
-      data = await response.text();
-    }
+    const data = await parseBody(response);
 
     if (!response.ok) {
       throw new FetchError<ErrorResponse>(response.statusText || 'Request failed', response.status, data);

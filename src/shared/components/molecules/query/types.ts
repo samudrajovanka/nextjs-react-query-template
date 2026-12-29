@@ -1,14 +1,24 @@
-import type { UseQueryResult } from '@tanstack/react-query';
-import type React from 'react';
+import type { ReactNode } from 'react';
+
+export type QueryState<T> = {
+  data: T | undefined;
+  error: unknown;
+  isPending: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => unknown;
+};
 
 export type QueryHandlingProps<T> = {
-  queryResult: UseQueryResult<T>;
-  render: (data: T) => React.ReactNode;
-  renderLoading?: React.ReactNode;
-  renderError?: React.ReactNode;
-  renderEmpty?: React.ReactNode;
-  renderNotFound?: React.ReactNode;
-  renderForbidden?: React.ReactNode;
+  queryResult: QueryState<T>;
+  render: (data: T) => ReactNode;
+  renderLoading?: ReactNode;
+  renderError?: ReactNode | ((error: unknown, retry: () => void) => ReactNode);
+  renderEmpty?: ReactNode;
+  renderNotFound?: ReactNode;
+  renderForbidden?: ReactNode;
+  renderIdle?: ReactNode;
   bypassForbidden?: boolean;
+  keepDataOnError?: boolean;
   checkEmpty?: (data: T) => boolean;
 };
