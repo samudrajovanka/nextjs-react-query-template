@@ -8,7 +8,7 @@ const generateMetadata = (metadata?: Partial<Metadata>, options?: GenerateMetada
   let title = metadata?.title ?? app.name;
   const description = metadata?.description ?? app.description;
 
-  if (options?.withSuffix) {
+  if (options?.withSuffix && typeof title === 'string') {
     title += ` | ${app.name}`;
   }
 
@@ -18,12 +18,13 @@ const generateMetadata = (metadata?: Partial<Metadata>, options?: GenerateMetada
     description,
     keywords: metadata?.keywords ?? app.keywords,
     applicationName: app.name,
-    metadataBase: metadata?.metadataBase ?? new URL('http://localhost:3000'),
+    metadataBase: metadata?.metadataBase ?? new URL(app.siteUrl),
     openGraph: {
-      title,
-      description,
       type: 'website',
-      siteName: app.name
+      siteName: app.name,
+      ...metadata?.openGraph,
+      title,
+      description
     }
   };
 

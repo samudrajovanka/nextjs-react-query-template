@@ -34,6 +34,8 @@ export class BearerAuthStrategy implements AuthStrategy {
   async getHeaders(): Promise<Headers> {
     const token = await this.getToken();
 
+    if (!token) return new Headers();
+
     return new Headers({
       Authorization: `Bearer ${token}`
     });

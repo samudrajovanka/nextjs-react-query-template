@@ -1,9 +1,8 @@
 import { QueryClient, type QueryClientConfig } from '@tanstack/react-query';
 import { cache } from 'react';
-import type { ErrorGeneralResponse } from '@/shared/types/response';
 import { FetchError } from './apiClient';
 
-const STALE_TIME = 1000 * 60 * 5; // 5 minutes
+const STALE_TIME = 1000 * 60 * 5;
 
 export const queryClientConfig: QueryClientConfig = {
   defaultOptions: {
@@ -20,17 +19,6 @@ export const queryClientConfig: QueryClientConfig = {
         }
 
         return false;
-      }
-    },
-    mutations: {
-      onError: (error: Error) => {
-        let message = error.message;
-
-        if (error instanceof FetchError) {
-          message = (error.data as ErrorGeneralResponse).message;
-        }
-
-        console.log('error mutation', message);
       }
     }
   }

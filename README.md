@@ -1,15 +1,16 @@
 # Next.js React Query Template
 
-Feature-driven Next.js 15 template with React Query, Biome, and Lefthook.
+Feature-driven Next.js 16 template with React Query, Biome, and Lefthook.
 
 ## Technologies
 
-- [Next.js 15](https://nextjs.org/) (App Router)
+- [Next.js 16](https://nextjs.org/) (App Router)
 - [React 19](https://react.dev/)
 - [TanStack React Query v5](https://tanstack.com/query/v5)
 - [TanStack React Form](https://tanstack.com/form)
 - [Tailwind CSS v4](https://tailwindcss.com/)
-- [TypeScript](https://www.typescriptlang.org/)
+- [shadcn/ui](https://ui.shadcn.com/) (Base UI)
+- [TypeScript](https://www.typescriptlang.org/) 7
 - [Biome](https://biomejs.dev/) (lint + format)
 - [Lefthook](https://lefthook.dev/) (git hooks)
 
@@ -19,8 +20,14 @@ Feature-driven Next.js 15 template with React Query, Biome, and Lefthook.
 # Create from template
 npx create-next-app -e https://github.com/samudrajovanka/nextjs-react-query-template
 
-# Install dependencies (auto-installs git hooks)
+# Install dependencies
 bun install
+
+# Install git hooks
+bun prepare:install
+
+# Set environment variables
+cp .env.example .env.local
 
 # Start dev server
 bun dev
@@ -31,8 +38,10 @@ bun dev
 | Command | Description |
 |---|---|
 | `bun dev` | Start development server |
-| `bun build` | Build for production |
+| `bun run build` | Build for production |
 | `bun start` | Start production server |
+| `bun run test` | Run unit tests |
+| `bun typecheck` | Check types |
 | `bun biome:check` | Lint + format + organize imports |
 | `bun biome:lint` | Lint only |
 | `bun biome:format` | Format only |
@@ -70,11 +79,16 @@ src/
     │   └── organisms/             # Complex UI sections
     ├── config/                    # App configuration
     ├── constants/                 # Application-wide constants (e.g., regex, enums, options)
-    ├── utils/helpers/
-    │   ├── apiClient/             # HTTP client with auth strategies
-    │   ├── field.ts               # React Form utilities
-    │   ├── metadata.tsx            # SEO metadata generator
-    │   └── queryClient.ts         # React Query configuration
+    ├── utils/
+    │   ├── cn.ts                  # Class name merging
+    │   ├── metadata/              # SEO metadata generator
+    │   ├── hooks/                 # useDebouncedValue, useMediaQuery
+    │   └── helpers/
+    │       ├── apiClient/         # HTTP client with auth strategies
+    │       ├── apiError.ts        # Error and validation messages
+    │       ├── field.ts           # React Form utilities
+    │       ├── queryClient.ts     # React Query configuration
+    │       └── userStorage.ts     # Prefixed localStorage
     ├── providers/                 # App-level providers
     └── types/                     # Shared TypeScript types
 ```
@@ -108,7 +122,7 @@ await api.get('/users', { authType: 'none' });
 await api.post('/users', { name: 'Jovan' }, { authType: 'bearer' });
 ```
 
-Default instance exported as `apiClient`. Feature-specific instances in `features/<name>/api/`.
+Default instance exported as `apiClient`. `mainApiClient` uses `NEXT_PUBLIC_API_URL` and a bearer token from `registerSessionTokenGetter`. Feature-specific instances in `features/<name>/api/`.
 
 ### Feature-Driven
 
@@ -126,10 +140,10 @@ features/<name>/
 ### Data Flow
 
 ```
-Page (SSR) → prefetchQuery → HydrationBoundary → Component → useQuery → API
+Page (SSR) → queryClient.query → HydrationBoundary → Component → useQuery → API
 ```
 
-Server components prefetch data via `prefetchQuery`. The `HydrationBoundary` serializes cache to client. Client components call `useQuery` and receive cached data — no duplicate requests.
+Server components prefetch data via `queryClient.query(options).catch(noop)`. The `HydrationBoundary` serializes cache to client. Client components call `useQuery` and receive cached data — no duplicate requests.
 
 ### Atomic Design (shared/components/ only)
 
@@ -149,8 +163,8 @@ Split custom styles into subdirectories under `styles/` and import each file int
 /* globals.css */
 @import "tailwindcss";
 
-@theme {
-  --font-inter: var(--font-inter-variable), sans-serif;
+@theme inline {
+  --font-sans: var(--font-inter-variable), sans-serif;
 }
 
 /* components — @layer components, always included */
@@ -168,43 +182,51 @@ Split custom styles into subdirectories under `styles/` and import each file int
 
 ### shadcn/ui
 
-If you add shadcn/ui, configure `components.json` so generated components land in the right atomic layer. Since this project uses **Tailwind v4** (no `tailwind.config.ts`), set `tailwind.config` to `""`:
+Configured, with no component installed yet. Generated components land in `shared/components/atoms/`; compositions belong in `molecules/` or `organisms/`.
 
 ```json
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "default",
+  "style": "base-nova",
   "rsc": true,
   "tsx": true,
   "tailwind": {
     "config": "",
     "css": "src/shared/assets/styles/globals.css",
-    "baseColor": "slate",
-    "cssVariables": true
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
   },
+  "iconLibrary": "lucide",
+  "rtl": false,
   "aliases": {
-    "components": "@/shared/components/atoms",
-    "utils": "@/shared/utils/helpers/utils",
+    "components": "@/shared/components",
+    "utils": "@/shared/utils/cn",
     "ui": "@/shared/components/atoms",
     "lib": "@/shared/utils",
     "hooks": "@/shared/utils/hooks"
-  }
+  },
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "registries": {}
 }
 ```
 
-shadcn primitives are atoms — always go into `shared/components/atoms/`. Anything composed from them belongs in `molecules/` or `organisms/`.
-
 ```bash
-bunx shadcn@latest add button
-# → generated at src/shared/components/atoms/button.tsx
+# First component only
+bun add @base-ui/react class-variance-authority lucide-react
+
+bunx --bun shadcn@latest add dialog
 ```
+
+Then replace `from "cn"` with `from '@/shared/utils/cn'` and run `bun biome:check`.
 
 ### QueryHandling Component
 
 Declarative wrapper for `useQuery` results. Handles loading, error, empty, and success states in a single component:
 
 ```tsx
-import { useUsers } from '@/features/user/query';
+import { useUsers } from '@/features/user';
 import { QueryHandling } from '@/shared/components/molecules/query';
 
 const UsersPage = () => {
@@ -227,7 +249,7 @@ const UsersPage = () => {
 };
 ```
 
-**Props:** `queryResult` (required), `render` (required), `renderLoading`, `renderError`, `renderEmpty`, `renderNotFound`, `renderForbidden`, `bypassForbidden`, `checkEmpty`.
+**Props:** `queryResult` (required), `render` (required), `renderLoading`, `renderError`, `renderEmpty`, `renderNotFound`, `renderForbidden`, `renderIdle`, `bypassForbidden`, `keepDataOnError`, `checkEmpty`.
 
 **When NOT to use:** Combining 2+ queries into a single loading screen. QueryHandling wraps **one** query. For multiple queries, handle states manually:
 

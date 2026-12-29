@@ -1,6 +1,6 @@
 'use client';
 
-import { useUsers } from '@/features/user/query';
+import { useUsers } from '@/features/user';
 import { QueryHandling } from '@/shared/components/molecules/query';
 
 const ClientPage = () => {
